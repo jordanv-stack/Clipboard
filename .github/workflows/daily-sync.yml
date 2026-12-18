@@ -1,0 +1,59 @@
+# Daily Bellhaven website -> CRM proposal run.
+#
+# Only PROPOSES changes; nothing is written to the CRM until a reviewer approves it in the app.
+# The decision log (SQLite) is what makes re-runs safe, so it must survive between runs. Here it
+# is kept on a dedicated `sync-state` branch. In a real deployment the review app and this job
+# would share one database (e.g. Postgres, or a VM running both; see deploy/crontab).
+#
+# Needs repo secret: BELLHAVEN_TOKEN
+name: daily-bellhaven-sync
+
+on:
+  schedule:
+    - cron: "17 11 * * *"   # 11:17 UTC = 4:17am Mountain, every day
+  workflow_dispatch: {}
+
+concurrency:
+  group: bellhaven-sync   # never two runs at once
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  propose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Restore decision log from sync-state branch
+        run: |
+          mkdir -p data
+          if git fetch --depth 1 origin sync-state 2>/dev/null; then
+            git show origin/sync-state:bh_sync.db > data/bh_sync.db
+          fi
+
+      - name: Run pipeline (scrape + match + queue proposals)
+        env:
+          BELLHAVEN_TOKEN: ${{ secrets.BELLHAVEN_TOKEN }}
+        run: python -m bellhaven_sync.pipeline
+
+      - name: Save decision log back to sync-state branch
+        run: |
+          cp data/bh_sync.db /tmp/bh_sync.db
+          git config user.name "bellhaven-sync-bot"
+          git config user.email "bellhaven-sync-bot@users.noreply.github.com"
+          git checkout --orphan sync-state-tmp
+          git rm -rf --cached . > /dev/null
+          cp /tmp/bh_sync.db bh_sync.db
+          git add -f bh_sync.db
+          git commit -m "sync state $(date -u +%F)"
+          git push -f origin sync-state-tmp:sync-state

@@ -1,0 +1,7 @@
+# Recommended setup: one small machine runs the review app AND this cron job, sharing data/bh_sync.db.
+# Install with:  crontab deploy/crontab   (edit the path first)
+#
+# Every day at 4:17am Mountain. flock stops overlapping runs. The pipeline only queues proposals
+# and never writes to the CRM.
+CRON_TZ=America/Boise
+17 4 * * * cd /opt/bellhaven-crm-sync && flock -n /tmp/bh_sync.lock .venv/bin/python -m bellhaven_sync.pipeline >> data/pipeline.log 2>&1

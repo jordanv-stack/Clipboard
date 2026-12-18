@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bellhaven CRM Sync · Review</title>
+<style>
+  :root { --green:#2E5D50; --gold:#C9A227; --ink:#222; --muted:#6b6b63; --line:#e3e0d6; --bg:#f7f6f2;
+          --ok:#2f7d4f; --bad:#b23b3b; --warn:#a86b00; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:var(--green); color:#fff; padding:14px 24px; display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; font-weight:600; }
+  header .meta { font-size:12px; opacity:.85; }
+  header form button { background:var(--gold); color:#222; border:0; padding:7px 14px; border-radius:4px; font-weight:600; cursor:pointer; }
+  main { max-width:1100px; margin:0 auto; padding:20px 24px 80px; }
+  .flash { padding:10px 14px; border-radius:4px; margin-bottom:10px; }
+  .flash.ok { background:#e5f3ea; color:var(--ok); } .flash.error { background:#f8e4e4; color:var(--bad); }
+  .tabs { display:flex; gap:6px; margin:16px 0; flex-wrap:wrap; }
+  .tabs a { padding:6px 12px; border-radius:16px; text-decoration:none; color:var(--ink); background:#fff; border:1px solid var(--line); font-size:13px; }
+  .tabs a.on { background:var(--green); color:#fff; border-color:var(--green); }
+  details.summary { background:#fff; border:1px solid var(--line); border-radius:6px; padding:12px 16px; }
+  details.summary summary { cursor:pointer; font-weight:600; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:10px; font-size:11.5px; font-weight:600; margin-right:4px; }
+  .k-update_fields { background:#e8eef9; color:#2a4b8d; } .k-reparent { background:#efe6f8; color:#5b2d8a; }
+  .k-chow_split, .k-chow_out { background:#fdecd2; color:#8a4b00; } .k-create { background:#e3f3e8; color:#246b3c; }
+  .k-duplicate { background:#f1f1f1; color:#555; } .k-not_on_website { background:#f8e4e4; color:#922; }
+  .c-high { background:#e3f3e8; color:#246b3c; } .c-medium { background:#fff3d6; color:var(--warn); }
+  .card { background:#fff; border:1px solid var(--line); border-radius:6px; margin:14px 0; overflow:hidden; }
+  .card h2 { font-size:15px; margin:0; padding:12px 16px; border-bottom:1px solid var(--line); }
+  .card .body { padding:12px 16px; display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
+  .card .full { grid-column: 1 / -1; }
+  h3 { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 6px; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  td, th { border-bottom:1px solid #f0eee8; padding:4px 6px; text-align:left; vertical-align:top; }
+  th { color:var(--muted); font-weight:500; width:28%; }
+  .old { color:var(--bad); text-decoration:line-through; } .new { color:var(--ok); font-weight:600; }
+  ul.reasons { margin:0; padding-left:18px; } ul.reasons li { margin:2px 0; }
+  .billing { padding:8px 10px; border-radius:4px; font-size:13px; }
+  .billing.hold { background:#fdecd2; border-left:4px solid #e08a00; } .billing.nohold { background:#f4f6f4; border-left:4px solid #9bb3a5; }
+  .actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:12px 16px; background:#faf9f5; border-top:1px solid var(--line); }
+  .actions input[type=text] { padding:6px 8px; border:1px solid var(--line); border-radius:4px; }
+  .actions .note { flex:1; min-width:220px; }
+  button.approve { background:var(--ok); color:#fff; border:0; padding:7px 16px; border-radius:4px; font-weight:600; cursor:pointer; }
+  button.reject { background:#fff; color:var(--bad); border:1px solid var(--bad); padding:6px 14px; border-radius:4px; font-weight:600; cursor:pointer; }
+  .decided { padding:10px 16px; background:#faf9f5; border-top:1px solid var(--line); font-size:13px; }
+  .muted { color:var(--muted); } a { color:var(--green); }
+  .step-title { font-weight:600; margin:8px 0 4px; }
+  .empty { padding:40px; text-align:center; color:var(--muted); background:#fff; border:1px dashed var(--line); border-radius:6px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Bellhaven CRM Sync · Review queue</h1>
+    <div class="meta">
+      {% if run %}Last run {{ run.finished_at or run.started_at }} UTC ·
+        {% if run.error %}<b>failed: {{ run.error }}</b>{% else %}{{ run.locations_found }} website locations ·
+        {{ run.proposals_new }} new, {{ run.proposals_skipped }} already known, {{ run.proposals_superseded }} superseded{% endif %}
+      {% else %}No runs yet. Click "Run pipeline now".{% endif %}
+    </div>
+  </div>
+  <form method="post" action="{{ url_for('run_now') }}"><button>Run pipeline now</button></form>
+</header>
+<main>
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for cat, msg in messages %}<div class="flash {{ cat }}">{{ msg }}</div>{% endfor %}
+  {% endwith %}
+
+  {% if run and run.summary %}
+  <details class="summary">
+    <summary>Last run classification:
+      {% set locs = run.summary.locations %}
+      {{ locs|selectattr('classification','equalto','confident_match')|list|length }} confident matches ·
+      {{ locs|selectattr('classification','equalto','needs_fix')|list|length }} need a fix ·
+      {{ locs|selectattr('classification','equalto','new')|list|length }} new ·
+      {{ run.summary.not_on_website|length }} CRM accounts not on website
+    </summary>
+    {% for w in run.summary.get('warnings', []) %}<p class="flash error">{{ w }}</p>{% endfor %}
+    <table style="margin-top:10px">
+      <tr><th>Website location</th><th>Classification</th><th>CRM account(s)</th></tr>
+      {% for l in run.summary.locations %}
+      <tr><td><a href="{{ l.url }}" target="_blank">{{ l.name }}</a> <span class="muted">{{ l.city }}, {{ l.state }}</span></td>
+          <td>{{ l.classification.replace('_',' ') }}</td>
+          <td>{% for a in l.accounts %}<a href="{{ crm_url(a) }}" target="_blank">{{ a }}</a>{% if a == l.kept_account and l.accounts|length > 1 %} (kept){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}
+              {% for w in l.get('warnings', []) %}<div class="flash error">{{ w }}</div>{% endfor %}</td></tr>
+      {% endfor %}
+      {% for a in run.summary.not_on_website %}
+      <tr><td>{{ a.name }}</td><td>not on website</td><td><a href="{{ crm_url(a.account_id) }}" target="_blank">{{ a.account_id }}</a></td></tr>
+      {% endfor %}
+    </table>
+  </details>
+  {% endif %}
+
+  <nav class="tabs">
+    {% for t in tabs %}<a href="?status={{ t }}" class="{{ 'on' if t == status }}">{{ t|capitalize }} ({{ counts.get(t, 0) }})</a>{% endfor %}
+  </nav>
+
+  {% if not proposals %}<div class="empty">Nothing {{ status }}.</div>{% endif %}
+
+  {% for p in proposals %}
+  {% set ev = p.evidence %}
+  <section class="card" id="p{{ p.id }}">
+    <h2>
+      <span class="pill k-{{ p.kind }}">{{ kind_labels.get(p.kind, p.kind) }}</span>
+      <span class="pill c-{{ p.confidence }}">{{ p.confidence }} confidence</span>
+      #{{ p.id }} · {{ p.title }}
+    </h2>
+    <div class="body">
+      <div>
+        <h3>Proposed change</h3>
+        {% for s in p.steps %}
+          {% if s.op == 'create' %}
+            <div class="step-title">Create new account</div>
+            <table>{% for k, v in s.fields.items() if k != 'note' %}<tr><th>{{ k }}</th><td class="new">{{ label(k, v) }}</td></tr>{% endfor %}</table>
+          {% elif s.op == 'update' %}
+            <div class="step-title">Update <a href="{{ crm_url(s.account_id) }}" target="_blank">{{ s.account_id }}</a></div>
+            <table>
+              {% for k, v in s.fields.items() %}
+              <tr><th>{{ k }}</th><td><span class="old">{{ label(k, s.before.get(k, '')) }}</span><br><span class="new">{{ label(k, v) }}</span></td></tr>
+              {% endfor %}
+              {% if s.note_append %}<tr><th>note (append)</th><td class="muted">{{ s.note_append }}</td></tr>{% endif %}
+            </table>
+          {% elif s.op == 'move_contact' %}
+            <div class="step-title">Move contact {{ s.contact_name }} to the kept account</div>
+          {% endif %}
+        {% endfor %}
+      </div>
+      <div>
+        <h3>Why</h3>
+        <ul class="reasons">{% for r in ev.get('match_reasons', []) %}<li>{{ r }}</li>{% endfor %}</ul>
+        {% if ev.billing %}
+          <h3 style="margin-top:12px">Billing check (CHOW SOP)</h3>
+          <div class="billing {{ 'hold' if ev.billing.billing_hold else 'nohold' }}">
+            Lifetime revenue <b>${{ '{:,.0f}'.format(ev.billing.lifetime_revenue) }}</b> ·
+            Outstanding AR <b>${{ '{:,.0f}'.format(ev.billing.outstanding_ar) }}</b><br>{{ ev.billing.rule }}
+          </div>
+        {% endif %}
+        {% if ev.sop %}<p class="muted">{{ ev.sop }}</p>{% endif %}
+        {% for w in ev.get('warnings', []) %}<p class="flash error">{{ w }}</p>{% endfor %}
+      </div>
+
+      <div class="full">
+        <h3>Website vs CRM</h3>
+        {% set w = ev.get('website') %}{% set c = ev.get('crm') %}
+        <table>
+          <tr><th></th><td><b>Website</b>{% if w %} · <a href="{{ w.url }}" target="_blank">page</a>{% endif %}</td>
+              <td><b>CRM</b>{% if c %} · <a href="{{ crm_url(c.account_id) }}" target="_blank">{{ c.account_id }}</a>{% endif %}</td>
+              {% if ev.survivor %}<td><b>Kept account</b> · <a href="{{ crm_url(ev.survivor.account_id) }}" target="_blank">{{ ev.survivor.account_id }}</a></td>{% endif %}
+              {% if ev.counterpart %}<td><b>Same address, other operator</b> · <a href="{{ crm_url(ev.counterpart.account_id) }}" target="_blank">{{ ev.counterpart.account_id }}</a></td>{% endif %}</tr>
+          {% for label_, wk, ck in [('Name','name','name'),('Street','street','billing_street'),('City','city','billing_city'),('State','state','billing_state'),('Zip','zip','billing_zip'),('Care','care_offerings','care_type'),('Phone','phone','phone'),('Parent',None,'parent_name'),('Status',None,'status')] %}
+          <tr><th>{{ label_ }}</th>
+            <td>{% if w and wk %}{{ w[wk]|join(', ') if wk == 'care_offerings' else w[wk] }}{% endif %}</td>
+            <td>{% if c %}{{ c[ck] }}{% endif %}</td>
+            {% if ev.survivor %}<td>{{ ev.survivor[ck] }}</td>{% endif %}
+            {% if ev.counterpart %}<td>{{ ev.counterpart[ck] }}</td>{% endif %}</tr>
+          {% endfor %}
+          <tr><th>Administrator / contacts</th><td>{% if w %}{{ w.administrator }}{% endif %}</td><td>{{ ev.get('contacts', [])|join(', ') }}</td></tr>
+        </table>
+        {% if ev.near_misses %}
+          <h3 style="margin-top:12px">Similar accounts deliberately NOT matched</h3>
+          <table>{% for m in ev.near_misses %}
+            <tr><td><a href="{{ crm_url(m.account_id) }}" target="_blank">{{ m.name }}</a></td><td>{{ m.address }}</td><td>{{ m.parent_name }}</td><td class="muted">{{ m.why_not }}</td></tr>
+          {% endfor %}</table>
+        {% endif %}
+        {% if ev.why_this_survivor %}<p class="muted">{{ ev.why_this_survivor }}</p>{% endif %}
+      </div>
+    </div>
+
+    {% if p.status in ('pending', 'failed') %}
+    <form class="actions" method="post">
+      <input type="text" name="reviewer" placeholder="Your name" size="12">
+      <input type="text" name="note" class="note" placeholder="Optional note on your decision">
+      <button class="approve" formaction="{{ url_for('approve', pid=p.id, status=status) }}">{{ 'Retry' if p.status == 'failed' else 'Approve and write to CRM' }}</button>
+      <button class="reject" formaction="{{ url_for('reject', pid=p.id, status=status) }}">Reject</button>
+    </form>
+    {% else %}
+    <div class="decided">
+      <b>{{ p.status|capitalize }}</b>{% if p.reviewer %} by {{ p.reviewer }}{% endif %}{% if p.decided_at %} · {{ p.decided_at }}{% endif %}
+      {% if p.decision_note %} · “{{ p.decision_note }}”{% endif %}
+      {% if p.result and p.result.error %}<div class="flash error">{{ p.result.error }}</div>{% endif %}
+      {% if p.result and p.result.log %}<div class="muted">Written:
+        {% for l in p.result.log %}{{ l.op }} {% if l.account_id %}<a href="{{ crm_url(l.account_id) }}" target="_blank">{{ l.account_id }}</a>{% else %}{{ l.contact_id }}{% endif %}{% if not loop.last %}; {% endif %}{% endfor %}</div>{% endif %}
+    </div>
+    {% endif %}
+  </section>
+  {% endfor %}
+</main>
+</body>
+</html>
