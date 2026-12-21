@@ -92,5 +92,5 @@ After a change, run `python -m pytest -q`, then `python -m bellhaven_sync.pipeli
 ## Scheduling
 
 * **Recommended:** `deploy/crontab` on the machine that runs the review app, so both share one database.
-* **GitHub Actions:** `.github/workflows/daily-sync.yml` runs the same job daily and keeps the
+* **GitHub Actions:** `.github/workflows/daily-sync.yml` runs the same job (manual trigger for now; schedule is commented out) and keeps the
   decision log on a `sync-state` branch. Needs the `BELLHAVEN_TOKEN` repo secret. It isn't needed for the exercise.

@@ -8,9 +8,11 @@
 # Needs repo secret: BELLHAVEN_TOKEN
 name: daily-bellhaven-sync
 
+# Manual-only for now (Actions tab -> Run workflow). To make it daily, add the
+# BELLHAVEN_TOKEN repo secret and uncomment the schedule below.
 on:
-  schedule:
-    - cron: "17 11 * * *"   # 11:17 UTC = 4:17am Mountain, every day
+  # schedule:
+  #   - cron: "17 11 * * *"   # 11:17 UTC = 4:17am Mountain, every day
   workflow_dispatch: {}
 
 concurrency:
