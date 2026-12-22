@@ -131,7 +131,8 @@ def status_counts(conn):
 
 
 def last_run(conn):
-    row = conn.execute("SELECT * FROM runs ORDER BY id DESC LIMIT 1").fetchone()
+    """Most recent run that actually finished (an interrupted run has no summary to show)."""
+    row = conn.execute("SELECT * FROM runs WHERE finished_at IS NOT NULL ORDER BY id DESC LIMIT 1").fetchone()
     if not row:
         return None
     run = dict(row)
